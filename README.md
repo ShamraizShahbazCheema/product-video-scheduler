@@ -42,7 +42,7 @@ flowchart LR
 - **Google keeps uploads from unverified projects private**, whatever visibility you choose.
 - **Storage:** the project brief asks for Cloudflare R2. The code supports it (`wrangler.r2.jsonc`), but R2 needs a payment card, so the default free setup uses Workers KV, with 24 MB per video.
 - **The demo channel never contacts YouTube.** It is for trying the scheduler, and the dashboard marks it clearly.
-- **Tested:** 19 automatic tests pass, including broken uploads, double runs and expired permission. They use a fake Google server, not real YouTube.
+- **Tested:** 19 automatic tests pass, including broken uploads, double runs and expired permission. They use a fake Google server, not real YouTube. Upload and automatic scheduling were also tested on the live site with the demo channel.
 
 ## Start
 
