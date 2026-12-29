@@ -128,6 +128,19 @@ test('edit and delete a schedule; used videos are protected', async () => {
   assert.equal((await u.req('DELETE', '/api/videos/' + u.video)).status, 409); await u.ok('DELETE', '/api/posts/' + id); await u.ok('DELETE', '/api/videos/' + u.video); await publishDue(env, later(100)); assert.equal(G.inserts, 0);
 });
 test('bad schedule details are refused', async () => { const u = await ready(); for (const x of [{ title: '' }, { title: 'a'.repeat(101) }, { title: '<b>' }, { visibility: 'x' }, { scheduled_at: later(-60) }, { scheduled_at: 'soon' }, { tags: 'a'.repeat(501) }]) assert.equal((await u.req('POST', '/api/posts', u.post(x))).status, 400, JSON.stringify(x)); });
+test('works without R2: files in KV, preview, upload in parts, 24 MB limit', async () => {
+  const media = env.MEDIA, box = new Map(); delete env.MEDIA;
+  env.FILES = { put: async (k, v) => { assert.ok(v.byteLength <= 25 * MB); box.set(k, v); }, delete: async k => box.delete(k),
+    get: async (k, type) => !box.has(k) ? null : type === 'stream' ? new Response(box.get(k)).body : box.get(k) };
+  try {
+    const u = await ready(20 * MB), id = await u.add(); assert.equal((await u.ok('GET', '/api/me')).maxVideo, 24);
+    const r = await u.req('GET', '/files/videos/' + u.video, null, { headers: { Range: 'bytes=4-7' } }); assert.equal(await r.text(), 'ftyp');
+    await publishDue(env, later(2)); assert.equal((await u.get(id)).status, 'successful'); assert.equal(G.sizes.reduce((a, b) => a + b), 20 * MB);
+    assert.equal((await u.req('POST', '/api/videos?name=big', null, { raw: mp4(100), headers: { 'Content-Length': String(25 * MB) } })).status, 413);
+    assert.equal((await u.req('POST', '/api/videos?name=fake', null, { raw: png(99) })).status, 415); assert.equal(box.size, 1);
+    await u.ok('DELETE', '/api/videos/' + u.video); assert.equal(box.size, 0);
+  } finally { env.MEDIA = media; delete env.FILES; }
+});
 test('demo channel never contacts YouTube and says so', async () => {
   const u = await ready(); await u.ok('POST', '/api/channels/demo'); const c = (await u.state()).channels.find(c => c.kind === 'demo').id, id = await u.add({ channel_id: c }); await publishDue(env, later(2));
   const x = await u.get(id); assert.equal(x.status, 'successful'); assert.equal(x.youtube_id, null); assert.match(x.note, /Nothing was sent to YouTube/); assert.equal(G.inserts, 0);

@@ -14,7 +14,7 @@ Upload product photos and finished product videos, choose a time, and the site p
 |---|---|
 | Website | Register, sign in, add products with photos from different angles |
 | YouTube connection | Google OAuth 2.0 and YouTube Data API v3, with encrypted tokens |
-| Video management | Upload, preview, rename, link to a product, delete. Files are stored in Cloudflare R2 |
+| Video management | Upload, preview, rename, link to a product, delete. Files are stored in Cloudflare KV, or in R2 when it is connected |
 | Scheduling | Pick a date and time. A background job checks every minute |
 | Publishing | Sends title, description, tags, thumbnail and visibility, then shows the YouTube link |
 | Dashboard | Scheduled, pending, successful and failed videos, with edit, delete and retry |
@@ -27,7 +27,7 @@ Videos are made in any outside tool, as the project brief allows.
 flowchart LR
   U[Browser] -->|photos, videos, schedule| W[Cloudflare Worker]
   W --> D[(D1 database)]
-  W --> R[(R2 storage)]
+  W --> R[(File storage: KV or R2)]
   C[Timer, every minute] --> P[Publisher]
   D -->|videos that are due| P
   R -->|video in 8 MB parts| P
@@ -38,8 +38,9 @@ flowchart LR
 ## Good to know
 
 - **Google keeps uploads from unverified projects private**, whatever visibility you choose.
+- **Storage:** the project brief asks for Cloudflare R2. The code supports it (`wrangler.r2.jsonc`), but R2 needs a payment card, so the default free setup uses Workers KV, with 24 MB per video.
 - **The demo channel never contacts YouTube.** It is for trying the scheduler, and the dashboard marks it clearly.
-- **Tested:** 18 automatic tests pass, including broken uploads, double runs and expired permission. They use a fake Google server, not real YouTube.
+- **Tested:** 19 automatic tests pass, including broken uploads, double runs and expired permission. They use a fake Google server, not real YouTube.
 
 ## Start
 

@@ -1,4 +1,5 @@
 import { one, all, run, log, setup } from './db.js';
+import { files } from './storage.js';
 import { decrypt } from './security.js';
 import { accessToken, uploadVideo, setThumbnail, PublishError } from './youtube.js';
 
@@ -29,7 +30,7 @@ async function publishOne(env, id) {
     if (!video) throw new PublishError('The video was deleted.');
     if (!channel) throw new PublishError('The channel is no longer connected.');
     if (channel.kind === 'demo') {
-      if (!await env.MEDIA.head(video.r2_key)) throw new PublishError('The video file is missing from storage.');
+      if (!await files(env).head(video.r2_key)) throw new PublishError('The video file is missing from storage.');
       await finish(db, post, null, 'Demo only. Nothing was sent to YouTube.');
       return;
     }

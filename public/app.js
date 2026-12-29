@@ -82,7 +82,7 @@ function videos() {
   return `<div class="head"><div><h1>Videos</h1><p class="soft">Make the video in any tool, then upload the finished file here.</p></div><button class="go" data-do="upload">Upload a video</button></div>
   <div class="grid">${S.videos.map(v => `<section class="card"><video controls playsinline preload="metadata" src="/files/videos/${v.id}#t=0.1"></video><h3>${esc(v.name)}</h3><p class="soft small">${esc(S.products.find(p => p.id === v.product_id)?.name || 'No product')} · ${size(v.size)}</p>
   <div class="acts"><button data-do="schedule" data-video="${v.id}">Schedule</button><button data-do="video" data-id="${v.id}">Edit</button><button class="del" data-do="delvideo" data-id="${v.id}">Delete</button></div></section>`).join('')}</div>
-  ${S.videos.length ? '' : '<div class="card empty"><p>No videos yet. MP4, MOV and WebM files up to 95 MB work here.</p></div>'}`;
+  ${S.videos.length ? '' : `<div class="card empty"><p>No videos yet. MP4, MOV and WebM files up to ${me.maxVideo} MB work here.</p></div>`}`;
 }
 function youtube() {
   return `<div class="head"><div><h1>YouTube</h1><p class="soft">Google asks for your permission. This site never sees your Google password.</p></div>${me.google ? '<button class="go" data-do="connect">Connect a channel</button>' : ''}</div>
@@ -113,8 +113,8 @@ const DO = {
       const files = [...f.files.files], bar = $('progress', f); bar.hidden = false;
       for (const [i, file] of files.entries()) { try { await send(`products/${id}/images?angle=${encodeURIComponent(f.elements['a' + i].value)}`, file, x => bar.value = (i + x) / files.length); } catch (e) { await load(); throw new Error(`${file.name}: ${e.message}`); } } });
     $('[type=file]', d).onchange = e => $('#angles', d).innerHTML = [...e.target.files].map((f, i) => `<label>${esc(f.name)}<select name="a${i}">${me.angles.map((a, j) => `<option ${j === i % me.angles.length ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`).join(''); },
-  upload() { const d = open(`<h2>Upload a video</h2><label>Video file <small>MP4, MOV or WebM, up to 95 MB</small><input name="file" type="file" accept="video/mp4,video/quicktime,video/webm" required></label><label>Name<input name="vname" required maxlength="150"></label>${productField()}<progress max="1" value="0" hidden></progress>${foot('Upload')}`, async f => {
-      const file = f.file.files[0]; if (file.size > 95 * 1048576) throw new Error('This video is larger than 95 MB. Please make it smaller first.');
+  upload() { const d = open(`<h2>Upload a video</h2><label>Video file <small>MP4, MOV or WebM, up to ${me.maxVideo} MB</small><input name="file" type="file" accept="video/mp4,video/quicktime,video/webm" required></label><label>Name<input name="vname" required maxlength="150"></label>${productField()}<progress max="1" value="0" hidden></progress>${foot('Upload')}`, async f => {
+      const file = f.file.files[0]; if (file.size > me.maxVideo * 1048576) throw new Error(`This video is larger than ${me.maxVideo} MB. Please make it smaller first.`);
       const bar = $('progress', f); bar.hidden = false; await send(`videos?name=${encodeURIComponent(f.vname.value)}&product=${encodeURIComponent(f.product.value)}`, file, x => bar.value = x); toast('Video uploaded.'); });
     $('[type=file]', d).onchange = e => { const n = $('[name=vname]', d); if (!n.value && e.target.files[0]) n.value = e.target.files[0].name.replace(/\.\w+$/, '').slice(0, 150); }; },
   video(id) { const v = S.videos.find(v => v.id === id); open(`<h2>Edit video</h2><label>Name<input name="vname" required maxlength="150" value="${esc(v.name)}"></label>${productField(v.product_id)}${foot('Save')}`, f => call('PUT', 'videos/' + id, { name: f.vname.value, product_id: f.product.value })); },

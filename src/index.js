@@ -1,10 +1,11 @@
 import { setup, one, all, run, log } from './db.js';
 import { randomHex, sha256, passwordHash, same, encrypt, decrypt } from './security.js';
 import { googleReady, consentUrl, exchangeCode, myChannel, revoke } from './youtube.js';
+import { files, limits } from './storage.js';
 import { publishDue } from './publisher.js';
 
 const MB = 1024 * 1024, DAY = 86_400_000;
-const LIMITS = { video: 95 * MB, image: 5 * MB, thumb: 2 * MB, perUser: 1024 * MB, imagesPerProduct: 12 };
+const LIMITS = { image: 5 * MB, thumb: 2 * MB, imagesPerProduct: 12 };
 const ANGLES = ['Front', 'Back', 'Left side', 'Right side', 'Top', 'Close-up', 'In use', 'Other'];
 
 class Stop extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -52,7 +53,7 @@ async function login(req, env, url, ip) {
   return openSession(env, url, u);
 }
 
-/* ---------- files in R2 ---------- */
+/* ---------- files ---------- */
 function kindOf(b) {
   const s = (a, z) => String.fromCharCode(...b.slice(a, z));
   if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
@@ -67,12 +68,12 @@ async function storeFile(req, env, user, group, max) {
   if (!size || !req.body) throw new Stop(411, 'The file is empty.');
   if (size > max) throw new Stop(413, `This file is too large. The limit is ${max / MB} MB.`);
   const used = await one(env.DB, 'SELECT (SELECT COALESCE(SUM(size),0) FROM videos WHERE user_id=?) + (SELECT COALESCE(SUM(size),0) FROM images WHERE user_id=?) AS n', user.id, user.id);
-  if (used.n + size > LIMITS.perUser) throw new Stop(413, 'Your 1 GB of storage is full. Delete an old video first.');
+  if (used.n + size > limits(env).perUser) throw new Stop(413, `Your ${limits(env).perUser / MB} MB of storage is full. Delete an old video first.`);
   const key = `${user.id}/${group}/${randomHex(16)}`;
-  const saved = await env.MEDIA.put(key, req.body);
+  const saved = await files(env).put(key, req.body);
   // The first bytes show what the file really is. The file name is not trusted.
-  const type = kindOf(new Uint8Array(await (await env.MEDIA.get(key, { range: { offset: 0, length: 16 } })).arrayBuffer()));
-  if (saved.size > max || !type.startsWith(group + '/')) { await env.MEDIA.delete(key); throw new Stop(415, group === 'video' ? 'Please choose an MP4, MOV or WebM video.' : 'Please choose a JPG, PNG or WebP image.'); }
+  const type = kindOf(new Uint8Array(saved.head || await (await env.MEDIA.get(key, { range: { offset: 0, length: 16 } })).arrayBuffer()));
+  if (saved.size > max || !type.startsWith(group + '/')) { await files(env).delete(key); throw new Stop(415, group === 'video' ? 'Please choose an MP4, MOV or WebM video.' : 'Please choose a JPG, PNG or WebP image.'); }
   return { key, type, size: saved.size };
 }
 async function sendFile(req, env, user, table, id) {
@@ -83,11 +84,11 @@ async function sendFile(req, env, user, table, id) {
   if (m && (m[1] || m[2])) {
     const start = m[1] ? Number(m[1]) : Math.max(0, f.size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), f.size - 1) : f.size - 1;
     if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${f.size}` } });
-    const o = await env.MEDIA.get(f.r2_key, { range: { offset: start, length: end - start + 1 } });
+    const o = await files(env).get(f.r2_key, { range: { offset: start, length: end - start + 1 } });
     if (!o) throw new Stop(404, 'File not found.');
     return new Response(o.body, { status: 206, headers: { ...h, 'Content-Range': `bytes ${start}-${end}/${f.size}`, 'Content-Length': String(end - start + 1) } });
   }
-  const o = await env.MEDIA.get(f.r2_key);
+  const o = await files(env).get(f.r2_key);
   if (!o) throw new Stop(404, 'File not found.');
   return new Response(o.body, { headers: { ...h, 'Content-Length': String(f.size) } });
 }
@@ -128,7 +129,7 @@ async function api(req, env, url, path, ip) {
   if (path === '/api/register' && M === 'POST') return register(req, env, url, ip);
   if (path === '/api/login' && M === 'POST') return login(req, env, url, ip);
   const user = await currentUser(req, env, url);
-  if (path === '/api/me') return json({ user: user && { name: user.name, email: user.email }, google: googleReady(env), redirect: url.origin + '/auth/google/callback', angles: ANGLES });
+  if (path === '/api/me') return json({ user: user && { name: user.name, email: user.email }, google: googleReady(env), redirect: url.origin + '/auth/google/callback', angles: ANGLES, maxVideo: limits(env).video / MB });
   if (!user) throw new Stop(401, 'Please sign in.');
   if (path === '/api/logout' && M === 'POST') {
     const m = /=([0-9a-f]{64})/.exec(req.headers.get('Cookie') || ''); if (m) await run(db, 'DELETE FROM sessions WHERE token_hash=?', await sha256(m[1]));
@@ -157,20 +158,20 @@ async function api(req, env, url, path, ip) {
       await db.batch([db.prepare('UPDATE posts SET thumb_id=NULL WHERE user_id=? AND thumb_id IN (SELECT id FROM images WHERE product_id=?)').bind(user.id, id),
         db.prepare('UPDATE videos SET product_id=NULL WHERE product_id=? AND user_id=?').bind(id, user.id),
         db.prepare('DELETE FROM images WHERE product_id=? AND user_id=?').bind(id, user.id), db.prepare('DELETE FROM products WHERE id=? AND user_id=?').bind(id, user.id)]);
-      if (imgs.length) await env.MEDIA.delete(imgs.map(i => i.r2_key));
+      if (imgs.length) await files(env).delete(imgs.map(i => i.r2_key));
       return done();
     }
   }
   if (what === 'images' && M === 'DELETE' && id) {
     const i = await one(db, 'SELECT r2_key FROM images WHERE id=? AND user_id=?', id, user.id);
-    if (i) { await run(db, 'UPDATE posts SET thumb_id=NULL WHERE thumb_id=? AND user_id=?', id, user.id); await run(db, 'DELETE FROM images WHERE id=?', id); await env.MEDIA.delete(i.r2_key); }
+    if (i) { await run(db, 'UPDATE posts SET thumb_id=NULL WHERE thumb_id=? AND user_id=?', id, user.id); await run(db, 'DELETE FROM images WHERE id=?', id); await files(env).delete(i.r2_key); }
     return done();
   }
   if (what === 'videos') {
     const product = async p => { if (p && !await one(db, 'SELECT 1 FROM products WHERE id=? AND user_id=?', p, user.id)) throw new Stop(400, 'Please choose a product.'); return p || null; };
     if (M === 'POST' && !id) {
       const name = text(url.searchParams.get('name'), 150, 'Video name'), p = await product(url.searchParams.get('product'));
-      const f = await storeFile(req, env, user, 'video', LIMITS.video), nid = randomHex(12);
+      const f = await storeFile(req, env, user, 'video', limits(env).video), nid = randomHex(12);
       await run(db, 'INSERT INTO videos VALUES(?,?,?,?,?,?,?,?)', nid, user.id, p, name, f.key, f.type, f.size, now);
       return json({ id: nid });
     }
@@ -179,7 +180,7 @@ async function api(req, env, url, path, ip) {
       const v = await one(db, 'SELECT r2_key FROM videos WHERE id=? AND user_id=?', id, user.id);
       if (!v) return done();
       if (!await run(db, `DELETE FROM videos WHERE id=? AND NOT EXISTS (SELECT 1 FROM posts WHERE video_id=? AND status IN ('scheduled','pending'))`, id, id)) throw new Stop(409, 'This video is scheduled. Delete its schedule first.');
-      await env.MEDIA.delete(v.r2_key); return done();
+      await files(env).delete(v.r2_key); return done();
     }
   }
   if (what === 'channels') {

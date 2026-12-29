@@ -1,3 +1,5 @@
+import { files } from './storage.js';
+
 export const SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'];
 const CHUNK = 8 * 1024 * 1024;   // YouTube needs a multiple of 256 KB
 
@@ -75,7 +77,7 @@ export async function uploadVideo(env, token, post, video, saveUrl) {
   }
   for (let stuck = 0; stuck < 3;) {
     const length = Math.min(CHUNK, video.size - at);
-    const part = await env.MEDIA.get(video.r2_key, { range: { offset: at, length } });
+    const part = await files(env).get(video.r2_key, { range: { offset: at, length } });
     if (!part) throw new PublishError('The video file is missing from storage.');
     const r = await fetch(url, { method: 'PUT', headers: { ...head, 'Content-Type': video.type, 'Content-Range': `bytes ${at}-${at + length - 1}/${video.size}` }, body: await part.arrayBuffer() });
     if (r.status === 200 || r.status === 201) return r.json();
@@ -85,7 +87,7 @@ export async function uploadVideo(env, token, post, video, saveUrl) {
   throw new PublishError('The upload stopped moving.', { retry: true });
 }
 export async function setThumbnail(env, token, youtubeId, image) {
-  const file = await env.MEDIA.get(image.r2_key);
+  const file = await files(env).get(image.r2_key);
   if (!file) return false;
   const r = await fetch(`${api(env)}/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=${encodeURIComponent(youtubeId)}`, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': image.type }, body: await file.arrayBuffer() });
   return r.ok;

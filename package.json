@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Upload product videos, schedule them, and publish them to YouTube automatically",
-  "scripts": { "start": "node local/server.mjs", "test": "node --test tests/app.test.mjs", "deploy": "wrangler deploy" },
+  "scripts": { "start": "node local/server.mjs", "test": "node --test tests/app.test.mjs", "deploy": "wrangler deploy", "deploy:r2": "wrangler deploy --config wrangler.r2.jsonc" },
   "engines": { "node": ">=22.13" },
   "devDependencies": { "wrangler": "^4.45.0" },
   "cloudflare": { "bindings": {
