@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "product-video-scheduler",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/files/*"] },
+  // Cloudflare creates the database and the bucket on the first deploy
+  "d1_databases": [{ "binding": "DB", "database_name": "product-video-scheduler-db" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "product-video-scheduler-media" }],
+  // Look for videos to publish every minute
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": { "MAX_USERS": "20" },
+  "observability": { "enabled": true }
+}

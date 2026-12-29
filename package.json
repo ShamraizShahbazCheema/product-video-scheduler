@@ -1,0 +1,15 @@
+{
+  "name": "product-video-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Upload product videos, schedule them, and publish them to YouTube automatically",
+  "scripts": { "start": "node local/server.mjs", "test": "node --test tests/app.test.mjs", "deploy": "wrangler deploy" },
+  "engines": { "node": ">=22.13" },
+  "devDependencies": { "wrangler": "^4.45.0" },
+  "cloudflare": { "bindings": {
+    "APP_SECRET": { "description": "A long random text (at least 16 characters, 40 is better). It protects passwords and YouTube tokens. Keep it private and do not change it later." },
+    "GOOGLE_CLIENT_ID": { "description": "From Google Cloud. Leave it as none to start in demo mode." },
+    "GOOGLE_CLIENT_SECRET": { "description": "From Google Cloud. Leave it as none to start in demo mode." }
+  } }
+}
