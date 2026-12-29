@@ -4,6 +4,8 @@
 
 Upload product photos and finished product videos, choose a time, and the site publishes them to YouTube by itself.
 
+### [Open the live site](https://product-video-scheduler.f2023376245.workers.dev)
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ShamraizShahbazCheema/product-video-scheduler)
 
 ![Dashboard](docs/screens/dashboard.png)
