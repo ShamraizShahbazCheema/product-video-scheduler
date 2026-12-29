@@ -3,6 +3,7 @@
   "name": "product-video-scheduler",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
+  "workers_dev": true,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/files/*"] },
   // Cloudflare creates the database and the file storage on the first deploy
   "d1_databases": [{ "binding": "DB", "database_name": "product-video-scheduler-db" }],

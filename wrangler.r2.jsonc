@@ -3,6 +3,7 @@
   "name": "product-video-scheduler",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
+  "workers_dev": true,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/*", "/files/*"] },
   // This version stores files in R2 (needs a payment card):  npm run deploy:r2
   // Cloudflare creates the database and the bucket on the first deploy
